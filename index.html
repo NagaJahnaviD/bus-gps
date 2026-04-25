@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Campus Pocket - Bus GPS</title>
-  <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+
+  <!-- Correct Supabase CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -34,7 +37,8 @@
       margin-bottom: 16px;
     }
     .dot {
-      width: 12px; height: 12px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
       background: #f59e0b;
     }
@@ -73,9 +77,9 @@
     .btn:active { transform: scale(0.98); }
     .error { color: #ef4444; font-size: 13px; text-align: center; margin-bottom: 12px; }
     .hint { color: #64748b; font-size: 12px; text-align: center; line-height: 1.6; }
-    .counter { color: #6366f1; font-size: 28px; font-weight: 800; text-align: center; margin: 8px 0; }
   </style>
 </head>
+
 <body>
   <h1>🚌 Bus GPS Broadcaster</h1>
   <p class="subtitle">Campus Pocket — Open this on your phone</p>
@@ -85,6 +89,7 @@
       <div class="dot" id="statusDot"></div>
       <span class="status-text" id="statusText">Ready</span>
     </div>
+
     <div id="info" style="display:none">
       <div class="info-row">
         <span class="info-label">Latitude</span>
@@ -110,75 +115,106 @@
   <button class="btn btn-start" id="startBtn" onclick="startBroadcast()">
     Start Broadcasting
   </button>
+
   <button class="btn btn-stop" id="stopBtn" onclick="stopBroadcast()" style="display:none">
     Stop Broadcasting
   </button>
 
   <p class="hint">
-    Students and parents will see your live location<br>
+    Students and parents will see your live location<br />
     on the "Track Bus" screen in the app.
   </p>
 
   <script>
-    // ── Supabase Config ────────────────────────────
-    // Uses the same project as the app
-    const SUPABASE_URL = 'https://sapgjvmnzejtjqxpihxc.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNhcGdqdm1uemVqdGpxeHBpaHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNDYyNTYsImV4cCI6MjA5MjYyMjI1Nn0.Cp_am0RNQXqXaM6WXzBjTK646kldU5fiqq9pUEO56po';
+    const SUPABASE_URL = "https://sapgjvmnzejtjqxpihxc.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNhcGdqdm1uemVqdGpxeHBpaHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNDYyNTYsImV4cCI6MjA5MjYyMjI1Nn0.Cp_am0RNQXqXaM6WXzBjTK646kldU5fiqq9pUEO56po";
 
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
+    );
 
     let channel = null;
     let watchId = null;
     let updateCount = 0;
+    let isChannelReady = false;
 
-    function showError(msg) {
-      const el = document.getElementById('error');
-      el.textContent = msg;
-      el.style.display = 'block';
+    function showError(message) {
+      const errorEl = document.getElementById("error");
+      errorEl.textContent = message;
+      errorEl.style.display = "block";
     }
 
-    function startBroadcast() {
-      document.getElementById('error').style.display = 'none';
+    function clearError() {
+      const errorEl = document.getElementById("error");
+      errorEl.textContent = "";
+      errorEl.style.display = "none";
+    }
+
+    function updateStatus(text, live) {
+      document.getElementById("statusText").textContent = text;
+      document.getElementById("statusDot").className = live ? "dot live" : "dot";
+    }
+
+    async function startBroadcast() {
+      clearError();
 
       if (!navigator.geolocation) {
-        showError('Geolocation not supported in this browser.');
+        showError("Geolocation is not supported in this browser.");
         return;
       }
 
-      // Create Supabase Realtime channel
-      channel = supabase.channel('bus-location', {
-        config: { broadcast: { self: true } },
+      channel = supabaseClient.channel("bus-location", {
+        config: {
+          broadcast: { self: true },
+        },
       });
+
       channel.subscribe((status) => {
-  console.log("Broadcaster status:", status);
-});
+        console.log("Broadcaster channel status:", status);
 
-      // Watch GPS
+        if (status === "SUBSCRIBED") {
+          isChannelReady = true;
+          updateStatus("Broadcasting Live", true);
+        }
+      });
+
       watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
-          const speed = pos.coords.speed || 0;
+        (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const speed = position.coords.speed || 0;
 
-          // Broadcast to all subscribers
+          if (!isChannelReady) {
+            console.log("Channel not ready yet, skipping send");
+            return;
+          }
+
+          const payload = {
+            lat,
+            lng,
+            speed,
+            timestamp: Date.now(),
+          };
+
+          console.log("Sending location:", payload);
+
           channel.send({
-            type: 'broadcast',
-            event: 'location',
-            payload: { lat, lng, speed, timestamp: Date.now() },
+            type: "broadcast",
+            event: "location",
+            payload,
           });
 
-          // Update UI
           updateCount++;
-          document.getElementById('lat').textContent = lat.toFixed(6);
-          document.getElementById('lng').textContent = lng.toFixed(6);
-          document.getElementById('speed').textContent = (speed * 3.6).toFixed(1) + ' km/h';
-          document.getElementById('count').textContent = updateCount;
-          document.getElementById('info').style.display = 'block';
-          document.getElementById('statusDot').className = 'dot live';
-          document.getElementById('statusText').textContent = 'Broadcasting Live';
+
+          document.getElementById("lat").textContent = lat.toFixed(6);
+          document.getElementById("lng").textContent = lng.toFixed(6);
+          document.getElementById("speed").textContent = (speed * 3.6).toFixed(1) + " km/h";
+          document.getElementById("count").textContent = updateCount;
+          document.getElementById("info").style.display = "block";
         },
-        (err) => {
-          showError('GPS Error: ' + err.message);
+        (error) => {
+          showError("GPS Error: " + error.message);
         },
         {
           enableHighAccuracy: true,
@@ -187,9 +223,8 @@
         }
       );
 
-      // Toggle buttons
-      document.getElementById('startBtn').style.display = 'none';
-      document.getElementById('stopBtn').style.display = 'block';
+      document.getElementById("startBtn").style.display = "none";
+      document.getElementById("stopBtn").style.display = "block";
     }
 
     function stopBroadcast() {
@@ -197,17 +232,19 @@
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
       }
+
       if (channel) {
-        supabase.removeChannel(channel);
+        supabaseClient.removeChannel(channel);
         channel = null;
       }
+
+      isChannelReady = false;
       updateCount = 0;
 
-      // Reset UI
-      document.getElementById('statusDot').className = 'dot';
-      document.getElementById('statusText').textContent = 'Stopped';
-      document.getElementById('startBtn').style.display = 'block';
-      document.getElementById('stopBtn').style.display = 'none';
+      updateStatus("Stopped", false);
+
+      document.getElementById("startBtn").style.display = "block";
+      document.getElementById("stopBtn").style.display = "none";
     }
   </script>
 </body>
