@@ -149,7 +149,9 @@
       channel = supabase.channel('bus-location', {
         config: { broadcast: { self: true } },
       });
-      channel.subscribe();
+      channel.subscribe((status) => {
+  console.log("Broadcaster status:", status);
+});
 
       // Watch GPS
       watchId = navigator.geolocation.watchPosition(
